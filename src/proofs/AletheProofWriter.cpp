@@ -115,7 +115,7 @@ void AletheProofWriter::writeTableauAssumptions()
 
 void AletheProofWriter::writeBoundAssumptions()
 {
-    for ( unsigned i = 0; i < _n; ++i )
+    for ( unsigned i = 0; i < _n - _m; ++i )
     {
         mpq_class upperBound( _baseUpperBounds[i] );
         mpq_class lowerBound( _baseLowerBounds[i] );
@@ -160,7 +160,6 @@ void AletheProofWriter::writePLCAssumption()
             String f = std::to_string( relu->getF() );
             String b = std::to_string( relu->getB() );
             String aux = std::to_string( relu->getAux() );
-            String counterpartAux = std::to_string( plc->getTableauAuxVars().front() );
 
             // Use common SMT representation
             String bEqualsF = String( "(= x" ) + b + " x" + f + ")";
@@ -188,21 +187,17 @@ void AletheProofWriter::writePLCAssumption()
             // Eagerly write basic bound resolution steps used in lemmas
             // Clauses used to derive one split bound from the other (for both ReLU possible phases)
             String activeBound1 = String( "(step ab1_" ) + constraintNum + " (cl (not " + bEqualsF +
-                                  ")" + tableauLit + "(<= x" + aux + " 0.0)(not (>= x" +
-                                  counterpartAux + " 0.0))):rule la_generic :args(1 -1 1 1))\n";
+                                  ")" + tableauLit + "(<= x" + aux + " 0.0)):rule la_generic :args(1 -1 1))\n";
             activeBound1 += String( "(step eq" ) + constraintNum + "_a0" + " (cl (not (<= 0.0 x" +
                             b + "))(<= x" + aux + " 0.0)):rule resolution :premises(ab1_" +
-                            constraintNum + " ri2_" + constraintNum + " l" + counterpartAux + " " +
-                            tableauEq + "))\n";
+                            constraintNum + " ri2_" + constraintNum + " " + tableauEq + "))\n";
 
             String activeBound2 = String( "(step ab2_" ) + constraintNum + " (cl (<= 0.0 x" + b +
-                                  ")" + tableauLit + "(not (<= x" + aux + " 0.0))(not (<= x" +
-                                  counterpartAux + " 0.0))(not (>= x" + f +
-                                  " 0.0))):rule la_generic :args(1 1 1 1 -1))\n";
+                                  ")" + tableauLit + "(not (<= x" + aux + " 0.0))(not (>= x" + f +
+                                  " 0.0))):rule la_generic :args(1 1 1 -1))\n";
             activeBound2 += String( "(step eq" ) + constraintNum + "_a1" + " (cl (<= 0.0 x" + b +
                             ")(not (<= x" + aux + " 0.0))):rule resolution :premises(ab2_" +
-                            constraintNum + " " + tableauEq + " u" + counterpartAux + " l" + f +
-                            "))\n";
+                            constraintNum + " " + tableauEq + " l" + f + "))\n";
 
             String inactiveBound1 = String( "(step ib1_" ) + constraintNum + " (cl (not " +
                                     bEqualsF + ")(not(<= x" + b + " 0.0))(<= x" + f +
@@ -705,18 +700,15 @@ bool AletheProofWriter::writeReluLemma(
         proofRule += String( "(step ts" ) + _queryId + "_" + id + " (cl " + tautClause +
                      "):rule or :premises(taut" + _queryId + "_" + id + "))\n";
 
-        String counterpartBound =
-            getBoundAsClause( Tightening( identifierInt, 0, Tightening::LB ) );
         String subConclusion = getBoundAsClause( Tightening( f, 0, Tightening::UB ) );
         String tableauLit = convertTableauAssumptionToClause( identifierInt - ( _n - _m ) );
         String subFarkasClause = String( " (cl (not " ) + causeBound + ")" + conclusion + "(not " +
-                                 subConclusion + ")(not " + counterpartBound + ")" + tableauLit;
+                                 subConclusion + ") " + tableauLit;
 
         proofRule += String( "(step ifl" ) + _queryId + "_" + id + subFarkasClause +
-                     "):rule la_generic :args(1 1 -1 1 -1))\n";
+                     "):rule la_generic :args(1 1 -1 -1))\n";
 
-        proofRuleRes += pref + +" e" + std::to_string( identifierInt - ( _n - _m ) ) + " l" +
-                        std::to_string( identifierInt ) + " ifl" + _queryId + "_" + id + " ts" +
+        proofRuleRes += pref + +" e" + std::to_string( identifierInt - ( _n - _m ) ) + " ifl" + _queryId + "_" + id + " ts" +
                         _queryId + "_" + id + " eq" + identifier + "_a0 ri1_" + identifier + "))\n";
     }
     // If ub of b is positive, then propagate to f
@@ -736,19 +728,18 @@ bool AletheProofWriter::writeReluLemma(
         proofRule += String( "(step ts" ) + _queryId + "_" + id + " (cl " + tautClause +
                      "):rule or :premises(taut" + _queryId + "_" + id + "))\n";
 
-        String counterpartBound =
-            getBoundAsClause( Tightening( identifierInt, 0, Tightening::UB ) );
+
         String subConclusion = getBoundAsClause( Tightening( aux, 0, Tightening::UB ) );
         String tableauLit = convertTableauAssumptionToClause( identifierInt - ( _n - _m ) );
         String subFarkasClause = String( " (cl (not " ) + causeBound + ")" + conclusion + "(not " +
-                                 subConclusion + ")(not " + counterpartBound + ")" + tableauLit;
+                                 subConclusion + ") " + tableauLit;
 
         proofRule += String( "(step ifl" ) + _queryId + "_" + id + subFarkasClause +
-                     "):rule la_generic :args(1 1 -1 1 1))\n";
+                     "):rule la_generic :args(1 1 -1 1))\n";
 
-        proofRuleRes += pref + " e" + std::to_string( identifierInt - ( _n - _m ) ) + " u" +
-                        std::to_string( identifierInt ) + " ifl" + _queryId + "_" + id + " ts" +
-                        _queryId + "_" + id + " eq" + identifier + "_a0 ri1_" + identifier + "))\n";
+        proofRuleRes += pref + " e" + std::to_string( identifierInt - ( _n - _m ) ) + " ifl"
+                + _queryId + "_" + id + " ts" + _queryId + "_" + id + " eq" + identifier + "_a0 ri1_" +
+                identifier + "))\n";
     }
 
     if ( matched )
@@ -835,7 +826,7 @@ void AletheProofWriter::farkasStrings( const SparseUnsortedList &expl,
         }
 
     // Collect participating bounds and their arguments
-    for ( unsigned i = 0; i < _n; ++i )
+    for ( unsigned i = 0; i < _n - _m; ++i )
     {
         mpq_class temp( explainedRow[i] );
         if ( mpq_sgn( explainedRow[i] ) == 0 )
@@ -1212,18 +1203,16 @@ void AletheProofWriter::writeLemmaResolution(
             unsigned identifierInt = relu->getTableauAuxVars().front();
             String tableauEq = "e" + std::to_string( identifierInt - ( _n - _m ) );
             String tableauLit = convertTableauAssumptionToClause( identifierInt - ( _n - _m ) );
-            String counterpartAux = std::to_string( relu->getTableauAuxVars().front() );
             String lemmaBound = getBoundAsClause(
                 Tightening( causing, entry->lemma->getMinTargetBound(), Tightening::LB ) );
 
             preRule = String( "(step rt" ) + _queryId + "_" + std::to_string( id ) + " (cl " +
                       tableauLit + "(not " + lemmaBound + ")(not a" + constraintId + ")(not (<= x" +
-                      std::to_string( affected ) + " 0.0 ))(not (>= x" + counterpartAux +
-                      " 0.0))):rule la_generic :args(-1 1 1 1 1))\n";
+                      std::to_string( affected ) + " 0.0 ))):rule la_generic :args(-1 1 1 1))\n";
 
             proofRule += String( " rt" ) + _queryId + "_" + std::to_string( id ) + " " + tableauEq +
                          " cr" + _queryId + "_" + std::to_string( lemId ) + " rl" + _queryId + "_" +
-                         std::to_string( lemId ) + " l" + counterpartAux + "))\n";
+                         std::to_string( lemId ) + "))\n";
         }
     }
 
